@@ -349,16 +349,22 @@ class KeySig: # DO NOT MUTATE KegSig objects
             guessOctave += 1
         return result
 
-class Chord: # DO NOT MUTATE Chord objects (except in voicedChord updateInversion())
-    # self.noteStack is IN ORDER [root, third, fifth...]
-    def __init__(self, noteStack: list[NoOctaveNote], inversion: int):
-        # -- basic attributes (2)
-        self.noteStack = noteStack
-        self.inversion = inversion # 0,1,2,3
+class Augmented6th:
+    pass
 
-        # -- calculated attributes (1)
-        # (1) self.bass
-        self.bass = self.noteStack[self.inversion]
+class Triad:
+    # self.thirdInterval for detecting m, M, or 5 chord
+    # self.fifthInterval: intervals if 5th is different eg. b5, #5
+    # self.adds include ALL notes outside the main triad
+    def __init__(self, rootNote: NoOctaveNote, thirdInterval: Interval | None, fifthInterval: Interval=Interval('P5'), 
+                 bassNote: NoOctaveNote=None, adds: list[NoOctaveNote]=[]):
+        # -- basic attributes (5)
+        self.rootNote = rootNote
+        self.thirdInterval = thirdInterval # must be m3, M3, None
+        self.bassNote = rootNote if bassNote==None else bassNote # assign root to bass if unspecified
+        self.fifthInterval = fifthInterval
+        self.adds = adds
+
 
     def __str__(self): # Cdim7-2
         return f'{self.root}{self.style}-{self.inversion}'
