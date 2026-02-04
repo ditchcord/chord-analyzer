@@ -352,6 +352,9 @@ class KeySig: # DO NOT MUTATE KegSig objects
 class Augmented6th:
     pass
 
+class NonTriad: # any chord with [m3 or M3] missing, or NO 5th
+    pass
+
 class Triad:
     # self.thirdInterval for detecting m, M, or 5 chord
     # self.fifthInterval: intervals if 5th is different eg. b5, #5
