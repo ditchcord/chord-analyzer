@@ -1,46 +1,44 @@
 from data_classes import *
 
 import copy
+import re
 from functools import total_ordering # supplies missing greater than functions
 
 ########
 #CLASSES
 ########
 
-class Interval: # DO NOT MUTATE Interval objects
-    MmSizes = {2,3,6,7} # major minor diminished augmented
-    PSizes = {1,4,5,8} # perfect diminished augmented
-
-    # no. of semitones for a Major x (size 2,3,6,7) or Perfect x (size 0,4,5,8)
-    defaultSteps = {1:0,2:2,3:4,4:5,5:7,6:9,7:11,8:12}
-    
-    # modifiers are how many extra semitones to change after the defaultSteps
-    MmTypeModifiers = {'d':-2,'m':-1,'M':0,'A':1}
-    PTypeModifiers = {'d':-1,'P':0,'A':1}
-
-    def __init__(self, interval: str):    
+@total_ordering # fill missing comparator functions
+class Interval:
+    def __init__(self, interval: str):
         # -- basic attributes (2)
         self.type = interval[0] # major minor diminished perfect augmented
         self.size = int(interval[1]) # 1,2,3,4,5,6,7,8
 
-        # -- calculated attributes (2)
-        # self.steps - interval in semitones
-        if self.size in Interval.MmSizes:
-            self.steps =  Interval.defaultSteps[self.size] + Interval.MmTypeModifiers[self.type]
-        else: # in PSizes
-            self.steps = Interval.defaultSteps[self.size] + Interval.PTypeModifiers[self.type]
+    # interval in semitones
+    def steps(self):
+        MmSizes = {2,3,6,7} # major minor diminished augmented
+
+        # no. of semitones for a Major x (size 2,3,6,7) or Perfect x (size 0,4,5,8)
+        defaultSteps = {1:0,2:2,3:4,4:5,5:7,6:9,7:11,8:12}
         
-        # self.letterSteps - no. of letters to move up {1:0,2:1,3:2,4:3,5:4,6:5,7:6,8:7}
-        if self.size == 0:
-            self.letterSteps = 0
-        else:
-            self.letterSteps = self.size - 1
+        # modifiers are how many extra semitones to change after the defaultSteps
+        MmTypeModifiers = {'d':-2,'m':-1,'M':0,'A':1}
+        PTypeModifiers = {'d':-1,'P':0,'A':1}
+
+        if self.size in MmSizes:
+            return defaultSteps[self.size] + MmTypeModifiers[self.type]
+        else: # in PSizes (1,4,5,8) (dim, perfect, aug)
+            return defaultSteps[self.size] + PTypeModifiers[self.type]
     
     def __str__(self): # 'm3'
         return f'{self.type}{self.size}'
 
     def __repr__(self): # "Interval('m3')"
         return f"Interval('{self.type}{self.size}')"
+    
+    def __lt__(self, other): # other must be Interval
+        return self.steps() < other.steps()
 
 # common intervals cache
 class I:
@@ -61,30 +59,42 @@ class I:
     m7 = Interval('m7') 
     M7 = Interval('M7') # 11 semitones
     P8 = Interval('P8') # 12 semitones
+
+@total_ordering # supply missing comparator functions
+class Note():
+    def __init__(self, noteStr: str):
+        # self.letter (str)
+        self.letter: str = noteStr[0]
+
+        # self.octave (int | None)
+        self.octave: int | None = None
+        hasOctave: re.Match = re.search(r'\d', noteStr) # holds bool and index
+        if hasOctave:
+            octaveStartIndex = hasOctave.start()
+            self.octave = int(noteStr[octaveStartIndex:])
+        else: octaveStartIndex = -1
+
+        # self.accidental (int)
+        accidentalString = noteStr[1:] if octaveStartIndex == -1 else noteStr[1:octaveStartIndex]
+        self.accidental: int = len(accidentalString)
+        if self.accidental != 0 and accidentalString.startswith('b'):
+            self.accidental *= -1
+
+    def absPitch(self) -> int:
+        semisFromC = {'C':0,'D':2,'E':4,'F':5,'G':7,'A':9,'B':11}
+        # use octave of 0 if no octave
+        octave = 0 if self.octave is None else self.octave
+        return 12 + octave*12 + semisFromC[self.letter] + self.accidental
     
-class NoOctaveNote(): # Mutable because no calculated attributes
-    letters = 'CDEFGAB'
-    semisFromC = {'C':0,'D':2,'E':4,'F':5,'G':7,'A':9,'B':11}
-    
-    def __init__(self, letter: str, accidental: int):  
-        # -- basic attributes (2)
-        self.letter = letter # 'C'
-        self.accidental = accidental # <0: flat, 0: natural, >0: sharp
-    
-    def acciString(self): # natural: '' sharp: '#' double-flat: 'bb' (used for __str__)
-        if self.accidental == 0:
-            return ''
-        elif self.accidental < 0:
-            return 'b'*abs(self.accidental)
-        else:
-            return '#'*abs(self.accidental)
-    
-    # input a NoOctaveNote and get back the list of Notes (with octave) that are within the range
-    # NoOctaveNote('A',0), Ranges.rangeDict[0] (soprano)
+    def stripOctave(self): # returns Note
+        return Note.noteFromAttributes(self.letter, self.accidental, None)
+
+    # input a Note (w/o octave) and get back the list of Notes (w/ octave) that are within the range
+    # eg. Note('A0'), Ranges.rangeDict[0] (soprano)
     def getNotesWithinRange(self, noteRange: range):  
         lowerBound = min(noteRange)
         higherBound = max(noteRange)
-        guessNote = Note(self.letter, self.accidental, 0) # 0th octave should be low enough
+        guessNote = Note.noteFromAttributes(self.letter, self.accidental, 0) # 0th octave should be low enough
         
         # move guessNote up and append to result list if its within bounds
         result = []
@@ -95,65 +105,6 @@ class NoOctaveNote(): # Mutable because no calculated attributes
             guessNote.update()
         return result
     
-    def __str__(self): # Ab
-        return f'{self.letter}{self.acciString()}'
-
-    def __repr__(self): # Note('A', -1)
-        return f"NoOctaveNote('{self.letter}',{self.accidental})"
-    
-    # equal with NoOctaveNote or Note if same letter & accidental
-    def __eq__(self, other):
-        if isinstance(other, NoOctaveNote):
-            return str(self) == str(other)
-        if isinstance(other, Note):
-            return (self.letter == other.letter) and (self.accidental == other.accidental)
-        return False
-    
-    def __hash__(self):
-        return hash(str(self))
-    
-    def __add__(self, other: Interval):
-        # do all calculations with a real Note so that accidental and absPitch will work
-        noteWithOctave = Note(self.letter, self.accidental, 0)
-        
-        # letter
-        currLetterIndex = Note.letters.index(noteWithOctave.letter) # int
-        lettSteps = other.letterSteps # int
-        newLetterIndex = (currLetterIndex + lettSteps) % len(Note.letters)
-        newLetter = Note.letters[newLetterIndex]
-        
-        # octave
-        # increment octave if alphabet looped over
-        if len(Note.letters) <= currLetterIndex + lettSteps:
-            newOctave = (noteWithOctave.octave + 1) 
-        else: newOctave = noteWithOctave.octave
-        
-        # accidental
-        # get the absPitch of the new note before adjusting accidental and find the discrepancy
-        noteBeforeAccidental = Note(newLetter, noteWithOctave.accidental, newOctave)
-        acciDelta = (noteWithOctave.absPitch + other.steps) - noteBeforeAccidental.absPitch
-        newAccidental = noteWithOctave.accidental + acciDelta
-        
-        return NoOctaveNote(newLetter, newAccidental)
-
-@total_ordering # supplies missing greater than functions
-class Note(NoOctaveNote): # ALWAYS run updateNote() after editing basic attributes
-    def __init__(self, letter: str, accidental: int, octave: int):
-        # -- basic attributes (3)
-        self.letter: str = letter # {'C','D','E','F','G','A','B'}
-        self.accidental: int = accidental # <0: flat, 0: natural, >0: sharp
-        self.octave: int = octave
-
-        # calculated attributes (2)
-        # self.absPitch (semitones from C-1)
-        # self.repr
-        self.update()
-    
-    # run every time a basic attribute changes
-    def update(self):
-        self.absPitch = 12 + self.octave*12 + Note.semisFromC[self.letter] + self.accidental
-        self.repr = f"Note('{self.letter}',{self.accidental},{self.octave})"
-    
     # how many pixels away from C4 is this note? (staff notes rendering)
     def getNoteOffsetY(self, staffLineSpacingHalf: int):
         dOctave = self.octave - 4
@@ -161,64 +112,112 @@ class Note(NoOctaveNote): # ALWAYS run updateNote() after editing basic attribut
         dSpaces = (dOctave * 7) + dLetter
         return -(staffLineSpacingHalf * dSpaces)
     
-    def __str__(self): # Ab4
-        return f'{self.letter}{self.acciString()}{self.octave}'
+    def __str__(self):
+        octave = '' if self.octave is None else self.octave
+        return f'{self.letter}{Note.accidentalString(self.accidental)}{octave}'
 
-    def __repr__(self): # Note('A', -1, 4)
-        return self.repr
+    def __repr__(self):
+        octave = '' if self.octave is None else self.octave
+        return f'Note({self.letter}{Note.accidentalString(self.accidental)}{octave})'
     
-    # equal with Note if same absPitch
-    # equal with NoOctaveNote if same letter & accidental
-    # equal with int if absPitch is that int
+    def __hash__(self):
+        return hash(str(self))
+    
+    def __add__(self, other: Interval):
+        letters = 'CDEFGAB'
+
+        # letter
+        currLetterIndex = letters.index(self.letter) # int
+        letterSteps = other.size - 1 # int
+        newLetterIndex = (currLetterIndex + letterSteps) % len(letters)
+        newLetter = letters[newLetterIndex]
+        
+        # octave
+        if self.octave != None:
+            if len(letters) <= currLetterIndex + letterSteps:
+                newOctave = (self.octave + 1) # increment octave if alphabet looped over
+            else: newOctave = self.octave
+        else: newOctave = None
+        
+        # accidental
+        newNoteBeforeAccidental = Note.noteFromAttributes(newLetter, self.accidental, newOctave)
+        accidentalDelta = (self.absPitch() + other.steps()) - newNoteBeforeAccidental.absPitch()
+        newAccidental = self.accidental + accidentalDelta
+        
+        return Note.noteFromAttributes(newLetter, newAccidental, newOctave)
+
+    # find interval between two notes discarding octave
+    # eg. E - C = M3, C - E = m6, F - B = d5
+    def __sub__(self, other):
+        letters = 'CDEFGAB'
+
+        # modifiers to change interval type after the default guess
+        MmTypeDeltaToType = {-2:'d',-1:'m',0:'M',1:'A'} # M is default guess
+        PTypeDeltaToType = {-1:'d',0:'P',1:'A'} # P is default guess
+
+        self.stripOctave(), other.stripOctave()
+
+        # size
+        topNoteLetterIndex: int = letters.index(self.letter)
+        bottomNoteLetterIndex: int = letters.index(other.letter)
+        letterSteps = (topNoteLetterIndex - bottomNoteLetterIndex) % len(letters)
+        intervalSize = letterSteps + 1
+
+        # type
+        absPitchDelta = (self.absPitch() - other.absPitch()) % 12
+        
+        if intervalSize in {2,3,6,7}: # Mm
+            guessInterval = Interval(f'M{intervalSize}')
+            typeDelta = absPitchDelta - guessInterval.steps()
+            print(absPitchDelta, guessInterval.steps())
+            intervalType = MmTypeDeltaToType[typeDelta]
+        else: # P
+            guessInterval = Interval(f'P{intervalSize}')
+            typeDelta = absPitchDelta - guessInterval.steps()
+            print(absPitchDelta, guessInterval.steps())
+            intervalType = PTypeDeltaToType[typeDelta]
+
+        return Interval(f'{intervalType}{intervalSize}')
+
     def __eq__(self, other): 
         if isinstance(other, Note):
-            return self.absPitch == other.absPitch
-        if isinstance(other, NoOctaveNote):
-            return (self.letter == other.letter) and (self.accidental == other.accidental)
-        elif isinstance(other, int):
-            return self.absPitch == other
+            if self.octave is None or other.octave is None: # same letter & accidental only
+                return (self.letter == other.letter) and (self.accidental == other.accidental)
+            else: # match absPitch if both have octave
+                return self.absPitch() == other.absPitch()
+        elif isinstance(other, int): 
+            return self.absPitch() == other
         else: return False
     
     # compare absPitch with other Note or absPitch int
     def __lt__(self, other):
         if isinstance(other, Note):
-            return self.absPitch < other.absPitch
+            return self.absPitch() < other.absPitch()
         elif isinstance(other, int):
-            return self.absPitch < other
-        else: raise TypeError('can only compare Note to a Note or absPitch')
+            return self.absPitch() < other
+        else: raise TypeError('can only compare Note to a Note or absPitch int')
     
-    def __add__(self, other: Interval):
-        if not isinstance(other, Interval):
-            raise TypeError('can only add Interval object to a Note')
+    @staticmethod
+    def accidentalString(accidental: int) -> str: # natural: '' sharp: '#' double-flat: 'bb'
+        if accidental == 0:
+            return ''
+        elif accidental < 0:
+            return 'b'*abs(accidental)
+        else:
+            return '#'*abs(accidental)
     
-        # letter
-        currLetterIndex = Note.letters.index(self.letter) # int
-        lettSteps = other.letterSteps # int
-        newLetterIndex = (currLetterIndex + lettSteps) % len(Note.letters)
-        newLetter = Note.letters[newLetterIndex]
-        
-        # octave
-        # increment octave if alphabet looped over
-        if len(Note.letters) <= currLetterIndex + lettSteps:
-            newOctave = (self.octave + 1) 
-        else: newOctave = self.octave
-        
-        # accidental
-        # get the absPitch of the new note before adjusting accidental and find the discrepancy
-        noteBeforeAccidental = Note(newLetter, self.accidental, newOctave)
-        acciDelta = (self.absPitch + other.steps) - noteBeforeAccidental.absPitch
-        newAccidental = self.accidental + acciDelta
-        return Note(newLetter, newAccidental, newOctave)
-    
-    def __hash__(self): # doesn't get inherited?
-        return hash(repr(self))
+    @staticmethod
+    def noteFromAttributes(letter: str, accidental: int, octave: int=None):
+        if octave is None: octave = '' 
+        noteString = f'{letter}{Note.accidentalString(accidental)}{octave}'
+        return Note(noteString)
 
 # data class
 class Ranges:
-    rangeDict = {0: range(Note('C',0,4).absPitch, Note('A',0,5).absPitch+1), # S: C4-A5
-                 1: range(Note('G',0,3).absPitch, Note('E',0,5).absPitch+1), # A: G3-E5
-                 2: range(Note('C',0,3).absPitch, Note('A',0,4).absPitch+1), # T: C3-A4
-                 3: range(Note('E',0,2).absPitch, Note('C',0,4).absPitch+1)} # B: E2-C4
+    rangeDict = {0: range(Note('C4').absPitch(), Note('A5').absPitch()+1), # S: C4-A5
+                 1: range(Note('G3').absPitch(), Note('E5').absPitch()+1), # A: G3-E5
+                 2: range(Note('C3').absPitch(), Note('A4').absPitch()+1), # T: C3-A4
+                 3: range(Note('E2').absPitch(), Note('C4').absPitch()+1)} # B: E2-C4
 
 class KeySig: # DO NOT MUTATE KegSig objects
     orderOfSharps = ['F','C','G','D','A','E','B']
@@ -259,7 +258,7 @@ class KeySig: # DO NOT MUTATE KegSig objects
         'wholeTone' : '-WT',
     }
 
-    def __init__(self, tonic: NoOctaveNote, modeName: str):
+    def __init__(self, tonic: Note, modeName: str):
         # -- basic attributes (2)
         self.tonic = tonic
         self.modeName = modeName
@@ -268,7 +267,7 @@ class KeySig: # DO NOT MUTATE KegSig objects
         # (1) self.relativeScale - tuple of intervals from tonic
         self.relativeScale: tuple = KeySig.relativeScaleDict[modeName]
         
-        # (2) self.scale - list of NoOctaveNotes in scale degree order [NoOctaveNote(C,0),NoOctaveNote(D,0)...]
+        # (2) self.scale - list of Notes in scale degree order [Note('C0'),Note('D0')...]
         self.scale = [tonic]
         for interval in self.relativeScale:
             nextScaleDegree = self.tonic + interval
@@ -282,12 +281,12 @@ class KeySig: # DO NOT MUTATE KegSig objects
         # 1) get lists of sharps and flats in the scale 
         flats: list[str] = []
         sharps: list[str] = []
-        for noOctaveNote in self.scale:
-            if 0 < noOctaveNote.accidental:
+        for note in self.scale:
+            if 0 < note.accidental:
                 # list comprehension to add letter multiple times if double accidental
-                sharps.extend([noOctaveNote.letter for _ in range(noOctaveNote.accidental)])
-            elif noOctaveNote.accidental < 0:
-                flats.extend([noOctaveNote.letter for _ in range(abs(noOctaveNote.accidental))])
+                sharps.extend([note.letter for _ in range(note.accidental)])
+            elif note.accidental < 0:
+                flats.extend([note.letter for _ in range(abs(note.accidental))])
 
         # 2) move sharps and flats out of those lists and into an ordered list, stopping once a gap is found
         orderedFlats: list[str] = []
@@ -326,7 +325,7 @@ class KeySig: # DO NOT MUTATE KegSig objects
     def __str__(self):
         letter = self.tonic.letter
         appendix = KeySig.appendToKeySigLabelDict[self.mode]
-        return f'{letter}{self.tonic.acciString()}{appendix}'
+        return f'{letter}{Note.accidentalString(self.tonic.accidental)}{appendix}'
     
     def __repr__(self):
         return f"KeySig({repr(self.tonic)},'{self.mode}')"
@@ -343,45 +342,82 @@ class KeySig: # DO NOT MUTATE KegSig objects
         guessOctave = 0
         while (guessNote is None) or (guessNote <= max(noteRange)):
             for scaleDegree in range(7): # 0-6
-                guessNote = Note(self.scale[scaleDegree].letter, self.scale[scaleDegree].accidental, guessOctave) 
+                guessNote = Note.noteFromAttributes(self.scale[scaleDegree].letter, self.scale[scaleDegree].accidental, guessOctave) 
                 if guessNote in noteRange:
                     result.append(guessNote)
             guessOctave += 1
         return result
 
 class Augmented6th:
-    pass
+    # colorInterval can ONLY be m3 (german) or A2 (swiss) or M2 (french)
+    def __init__(self, tonicNote: Note, colorInterval: Interval|None = None, 
+                 adds: list[Interval]=[], bassNote: Note|None = None):
+        # -- basic attributes (4)
+        self.tonicNote: Note = tonicNote.stripOctave()
+        self.colorInterval: Interval = colorInterval
+        self.adds: list[Interval] = adds
+        self.bassNote: Note = self.tonicNote if bassNote is None else bassNote # assign root to bass if unspecified
 
-class NonTriad: # any chord with [m3 or M3] missing, or NO 5th
-    pass
+    def __str__(self):
+        match self.colorInterval:
+            case None: nationality = 'It'
+            case I.m3: nationality = 'Gr'
+            case I.A2: nationality = 'Sw'
+            case I.M2: nationality = 'Fr'
+        
+        printedAdds = '' if self.adds == [] else 'add'
+        for interval in self.adds:
+            printedAdds += str(interval)
+        
+        printedBassNote = '' if self.bassNote == self.tonicNote else f'/{self.bassNote}'
 
-class Triad:
-    # self.thirdInterval for detecting m, M, or 5 chord
-    # self.fifthInterval: intervals if 5th is different eg. b5, #5
-    # self.adds include ALL notes outside the main triad
-    def __init__(self, rootNote: NoOctaveNote, thirdInterval: Interval | None, fifthInterval: Interval=Interval('P5'), 
-                 bassNote: NoOctaveNote=None, adds: list[NoOctaveNote]=[]):
-        # -- basic attributes (5)
-        self.rootNote = rootNote
-        self.thirdInterval = thirdInterval # must be m3, M3, None
-        self.bassNote = rootNote if bassNote==None else bassNote # assign root to bass if unspecified
-        self.fifthInterval = fifthInterval
-        self.adds = adds
+        return f'{self.tonicNote}-{nationality}+6{printedAdds}{printedBassNote}'
 
-
-    def __str__(self): # Cdim7-2
-        return f'{self.root}{self.style}-{self.inversion}'
-
-    def __repr__(self):
-        return f"Chord({repr(self.root)},'{self.style}',{self.inversion})"
+    def __repr__(self): # NOT actual repr
+        return str(self)
     
     def __hash__(self):
-        return hash(repr(self))
+        return hash(str(self))
+
+class Triad:
+    # self.thirdInterval only m3 or M3
+    # self.fifthInterval: any 5 interval
+    # self.adds include ALL notes outside the main triad
+    def __init__(self, rootNote: Note, thirdInterval: Interval|None = None, fifthInterval: Interval=I.P5, 
+                 adds: list[Interval]=[], bassNote: Note|None = None):
+        # -- basic attributes (5)
+        self.rootNote: Note = rootNote.stripOctave()
+        self.thirdInterval: Interval = thirdInterval # must be m3, M3, None
+        self.fifthInterval: Interval = fifthInterval
+        self.adds: list[Interval] = sorted(adds, key=lambda x: x.steps())
+        self.bassNote: Note = rootNote if bassNote is None else bassNote # assign root to bass if unspecified
+        
+    def __str__(self): # Cmd5m7-2
+        match self.thirdInterval:
+            case I.m3: printedMajorMinor = 'm'
+            case I.M3: printedMajorMinor = 'M'
+            case None: printedMajorMinor = '5'
+
+        printedFifthNote = '' if self.fifthInterval == I.P5 else self.fifthInterval
+
+        printedAdds = ''
+        for interval in self.adds:
+            printedAdds += str(interval)
+        
+        printedBassNote = '' if self.bassNote == self.rootNote else f'/{self.bassNote}'
+
+        return f'{self.rootNote}{printedMajorMinor}{printedFifthNote}{printedAdds}{printedBassNote}'
+
+    def __repr__(self): # NOT actual repr
+        return str(self)
+    
+    def __hash__(self):
+        return hash(str(self))
 
     def printNotesInChord(self):
         print(f'bass:{self.bass}, root:{self.root}, 3rd:{self.third}, 5th:{self.fifth}, 7th:{self.seventh}')
     
-    # take in a Chord eg. Chord(NoOctaveNote('C',0),'m',0)
+    # take in a Chord eg. Chord(Note('C0'),'m',0)
     # output a RelativeChord object eg. RelativeChord(1,'M',0)
     def chordToRelativeChord(self, keySig: KeySig):
         # search the scale dictionary until the root is found
@@ -472,10 +508,10 @@ class RelativeChord: # ALWAYS run update() when editing basic attributes
     def updateNumeral(self):
         # accidental (if applicable)
         if self.accidental < 0:
-            acciString = 'b' * abs(self.accidental)
+            accidentalString = 'b' * abs(self.accidental)
         elif 0 < self.accidental:
-            acciString = '#' * self.accidental
-        else: acciString = ''
+            accidentalString = '#' * self.accidental
+        else: accidentalString = ''
         # numeral
         numeral = RelativeChord.numeralsLUT[self.scaleDegree]
         if self.style in ChordStyles.minorChords: numeral = numeral.lower()
@@ -488,7 +524,7 @@ class RelativeChord: # ALWAYS run update() when editing basic attributes
         # inversion
         if '7' in self.style: inversion = RelativeChord.seventhInversionsLUT[self.inversion]
         else: inversion: str = RelativeChord.triadInversionsLUT[self.inversion]
-        self.numeral: tuple = f'{acciString}{numeral}{dim}', inversion
+        self.numeral: tuple = f'{accidentalString}{numeral}{dim}', inversion
     
     def updateRepr(self):
         if self.accidental == 0:
@@ -498,7 +534,7 @@ class RelativeChord: # ALWAYS run update() when editing basic attributes
 
     # take in a KeySig and RelativeChord object, return a Chord object
     def relativeChordToChord(self, keySig: KeySig):
-        root: NoOctaveNote = copy.copy(keySig.scale[self.scaleDegree])
+        root: Note = copy.copy(keySig.scale[self.scaleDegree])
         root.accidental += self.accidental # add extra accidental if applicable
         return Chord(root, self.style, self.inversion)
     
@@ -523,6 +559,7 @@ class VoicedChord:
                        bass: Note | None = None, 
                        relativeChord: RelativeChord | None = None, 
                        keySig: KeySig | None = None):
+        
         # -- basic attributes (6)
         self.soprano = soprano
         self.alto = alto
@@ -545,7 +582,7 @@ class VoicedChord:
         self.updateSatbList()
 
         # get noOctaveNote version of self.bass and set the self.chord.bass to it
-        self.chord.bass = NoOctaveNote(self.bass.letter, self.bass.accidental)
+        self.chord.bass = Note.noteFromAttributes(self.bass.letter, self.bass.accidental)
         # update the inversion in the chord and relativeChord
         components = [self.chord.root, self.chord.third, self.chord.fifth, self.chord.seventh]
         inversion = components.index(self.chord.bass)
@@ -575,12 +612,21 @@ class VoicedChord:
         return hash(repr(self))
 
 # -------------
+
 def test():
-    pass
-    # KeySig test
-    # a = KeySig(NoOctaveNote('G',0), 'lydian')
-    # print(a.tonic, a.relativeScale, a.scale, a.fifths)
-    # print('z', KeySig.getAllDiatonicNotesWithinRange(a, Ranges.rangeDict[0]))
+    print('note_classes test')
+
+    L = []
+    L.append(Note('E') - Note('C')) # M3
+    print(L[-1])
+    L.append(Note('C') - Note('E')) # m6
+    print(L[-1])
+    L.append(Note('Bb') - Note('D')) # m6
+    print(L[-1])
+    L.append(Note('C#') - Note('C')) # A1
+    print(L[-1])
+    L.append(Note('F') - Note('F')) # P1
+    print(L[-1])
 
 if __name__ == '__main__':
     test()
