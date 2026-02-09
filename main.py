@@ -34,6 +34,8 @@ def findAugmented6ths(tonicNote, notesSet, bassNote) -> set[Augmented6th]:
     notesSet = copy.copy(notesSet)
     notesSet.remove(tonicNote)
 
+
+
 def notesSetToPotentialChords(notesSet: set[Note], bassNote: Note) -> set[Triad | Augmented6th]:
     potentialChords: set[Triad | Augmented6th] = set()
     for note in notesSet: # try every note as the root note (triad) and tonic note (aug6)
@@ -53,10 +55,10 @@ def notesStringToNotesSet(notesString: str) -> set[Note]:
     return notesSet
 
 def main():
-    notesString = input('Notes in chord separated by a space: ')
-    bassNote = input('Bass note: ')
-    notesSet = notesStringToNotesSet(notesString)
-    potentialChords = notesSetToPotentialChords(notesSet, bassNote)
+    notesString: str = input('Notes in chord separated by a space: ')
+    bassNote: Note = Note(input('Bass note: '))
+    notesSet: set[Note] = notesStringToNotesSet(notesString)
+    potentialChords: set[Triad | Augmented6th] = notesSetToPotentialChords(notesSet, bassNote)
     print(potentialChords)
 
 if __name__ == '__main__':

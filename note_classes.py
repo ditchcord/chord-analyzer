@@ -174,6 +174,11 @@ class Note():
         
         if intervalSize in {2,3,6,7}: # Mm
             guessInterval = Interval(f'M{intervalSize}')
+
+            # augmented 7th edge case
+            if absPitchDelta == 0 and guessInterval.steps() == 11:
+                absPitchDelta = 12
+            
             typeDelta = absPitchDelta - guessInterval.steps()
             intervalType = MmTypeDeltaToType[typeDelta]
         else: # P
@@ -394,7 +399,7 @@ class Triad:
         self.thirdInterval: Interval|None = thirdInterval # must be m3, M3, None
         self.fifthInterval: Interval|None = fifthInterval
         self.adds: list[Interval] = sorted(adds, key=lambda x: x.steps())
-        self.bassNote: Note = rootNote if bassNote is None else bassNote # assign root to bass if unspecified
+        self.bassNote: Note = rootNote if bassNote is None else bassNote.stripOctave() # assign root to bass if unspecified
         
     def __str__(self): # Cmd5m7-2
         match self.thirdInterval:
@@ -415,6 +420,7 @@ class Triad:
             printedAdds += str(interval)
         
         printedBassNote = '' if self.bassNote == self.rootNote else f'/{self.bassNote}'
+
 
         return f'{self.rootNote}{printedMajorMinor}{printedFifthNote}{printedAdds}{printedBassNote}'
 
@@ -625,15 +631,9 @@ def test():
     print('note_classes test')
 
     L = []
-    L.append(Note('E') - Note('C')) # M3
+    L.append(Note('Gb') - Note('F#')) # d2
     print(L[-1])
-    L.append(Note('C') - Note('E')) # m6
-    print(L[-1])
-    L.append(Note('Bb') - Note('D')) # m6
-    print(L[-1])
-    L.append(Note('C#') - Note('C')) # A1
-    print(L[-1])
-    L.append(Note('F') - Note('F')) # P1
+    L.append(Note('F#') - Note('Gb')) # ddddddddd7
     print(L[-1])
 
 if __name__ == '__main__':
