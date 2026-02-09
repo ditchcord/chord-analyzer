@@ -365,7 +365,7 @@ class Augmented6th:
         self.tonicNote: Note = tonicNote.stripOctave()
         self.colorInterval: Interval = colorInterval
         self.adds: list[Interval] = adds
-        self.bassNote: Note = self.tonicNote if bassNote is None else bassNote # assign root to bass if unspecified
+        self.bassNote: Note = self.tonicNote if bassNote is None else bassNote.stripOctave() # assign root to bass if unspecified
 
     def __str__(self):
         match self.colorInterval:
@@ -406,6 +406,10 @@ class Triad:
             case I.m3: printedMajorMinor = 'm'
             case I.M3: printedMajorMinor = 'M'
             case None: printedMajorMinor = '5'
+        
+        # remove '5' if no third and no perfect 5th
+        if printedMajorMinor == '5' and self.fifthInterval != I.P5:
+            printedMajorMinor = ''
 
         match self.fifthInterval:
             case I.P5: printedFifthNote = ''
