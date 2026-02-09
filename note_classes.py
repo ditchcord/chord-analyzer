@@ -37,8 +37,14 @@ class Interval:
     def __repr__(self): # "Interval('m3')"
         return f"Interval('{self.type}{self.size}')"
     
+    def __eq__(self, other):
+        return str(self) == str(other)
+    
     def __lt__(self, other): # other must be Interval
         return self.steps() < other.steps()
+    
+    def __hash__(self):
+        return hash(str(self))
 
 # common intervals cache
 class I:
@@ -169,12 +175,10 @@ class Note():
         if intervalSize in {2,3,6,7}: # Mm
             guessInterval = Interval(f'M{intervalSize}')
             typeDelta = absPitchDelta - guessInterval.steps()
-            print(absPitchDelta, guessInterval.steps())
             intervalType = MmTypeDeltaToType[typeDelta]
         else: # P
             guessInterval = Interval(f'P{intervalSize}')
             typeDelta = absPitchDelta - guessInterval.steps()
-            print(absPitchDelta, guessInterval.steps())
             intervalType = PTypeDeltaToType[typeDelta]
 
         return Interval(f'{intervalType}{intervalSize}')
@@ -351,7 +355,7 @@ class KeySig: # DO NOT MUTATE KegSig objects
 class Augmented6th:
     # colorInterval can ONLY be m3 (german) or A2 (swiss) or M2 (french)
     def __init__(self, tonicNote: Note, colorInterval: Interval|None = None, 
-                 adds: list[Interval]=[], bassNote: Note|None = None):
+                 adds: set[Interval]=set(), bassNote: Note|None = None):
         # -- basic attributes (4)
         self.tonicNote: Note = tonicNote.stripOctave()
         self.colorInterval: Interval = colorInterval
@@ -383,12 +387,12 @@ class Triad:
     # self.thirdInterval only m3 or M3
     # self.fifthInterval: any 5 interval
     # self.adds include ALL notes outside the main triad
-    def __init__(self, rootNote: Note, thirdInterval: Interval|None = None, fifthInterval: Interval=I.P5, 
-                 adds: list[Interval]=[], bassNote: Note|None = None):
+    def __init__(self, rootNote: Note, thirdInterval: Interval|None = None, fifthInterval: Interval|None = None, 
+                 adds: set[Interval]=set(), bassNote: Note|None = None):
         # -- basic attributes (5)
         self.rootNote: Note = rootNote.stripOctave()
-        self.thirdInterval: Interval = thirdInterval # must be m3, M3, None
-        self.fifthInterval: Interval = fifthInterval
+        self.thirdInterval: Interval|None = thirdInterval # must be m3, M3, None
+        self.fifthInterval: Interval|None = fifthInterval
         self.adds: list[Interval] = sorted(adds, key=lambda x: x.steps())
         self.bassNote: Note = rootNote if bassNote is None else bassNote # assign root to bass if unspecified
         
@@ -398,7 +402,13 @@ class Triad:
             case I.M3: printedMajorMinor = 'M'
             case None: printedMajorMinor = '5'
 
-        printedFifthNote = '' if self.fifthInterval == I.P5 else self.fifthInterval
+        match self.fifthInterval:
+            case I.P5: printedFifthNote = ''
+            case None: printedFifthNote = '(no 5th)' 
+            case _: printedFifthNote = self.fifthInterval
+        
+        # delete '5' printedThirdInterval if no 5th
+        if printedFifthNote == '(no 5th)' and printedMajorMinor == '5': printedMajorMinor = ''
 
         printedAdds = ''
         for interval in self.adds:
@@ -500,8 +510,6 @@ class RelativeChord: # ALWAYS run update() when editing basic attributes
                 break # found
             except:
                 strChordStack.pop() # try again but with a smaller chord stack
-        
-        print(self.style)
 
     # eg. RelativeChord(5,'Mm7',1) --> ('V','65')
     # eg. RelativeChord(2,'M',1,-1) --> ('bII','6')
