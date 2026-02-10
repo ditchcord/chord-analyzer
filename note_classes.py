@@ -51,7 +51,8 @@ class I:
     P1 = Interval('P1') # 0 semitones
     m2 = Interval('m2') # 1 semitones
     M2 = Interval('M2') # 2 semitones
-    m3 = Interval('m3') # 3 semitones
+    A2 = Interval('A2') # 3 semitones
+    m3 = Interval('m3') 
     M3 = Interval('M3') # 4 semitones
     P4 = Interval('P4') # 5 semitones
     A4 = Interval('A4') # 6 semitones
@@ -359,22 +360,22 @@ class KeySig: # DO NOT MUTATE KegSig objects
 
 class Augmented6th:
     # colorInterval can ONLY be m3 (german) or A2 (swiss) or M2 (french)
-    def __init__(self, tonicNote: Note, colorInterval: Interval|None = None, 
+    def __init__(self, tonicNote: Note, nationalityInterval: Interval|None = None, 
                  adds: set[Interval]=set(), bassNote: Note|None = None):
         # -- basic attributes (4)
         self.tonicNote: Note = tonicNote.stripOctave()
-        self.colorInterval: Interval = colorInterval
+        self.nationalityInterval: Interval = nationalityInterval
         self.adds: list[Interval] = adds
         self.bassNote: Note = self.tonicNote if bassNote is None else bassNote.stripOctave() # assign root to bass if unspecified
 
     def __str__(self):
-        match self.colorInterval:
+        match self.nationalityInterval:
             case None: nationality = 'It'
             case I.m3: nationality = 'Gr'
             case I.A2: nationality = 'Sw'
             case I.M2: nationality = 'Fr'
         
-        printedAdds = '' if self.adds == [] else 'add'
+        printedAdds = '' if self.adds == set() else 'add'
         for interval in self.adds:
             printedAdds += str(interval)
         
